@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMT Defect Lab</title>
+<meta name="claude:search" content="A bilingual English and Vietnamese SMT line troubleshooting app. Pick a defect such as tombstone, bridging or pick error, then work through ordered checks marking each pass or fail. Includes likely causes, reference reflow values and a local case log. Works like a field guide or repair checklist.">
+<meta name="description" content="Free SMT line troubleshooting guide: printer, SPI, pick-and-place, reflow, AOI. Works offline.">
+<meta name="theme-color" content="#10223a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{--bg:#fff;--ink:#10223a;--soft:#4a5d75;--sky:#4fb3e8;--panel:#eef6fc;--line:#cfe0ee;--acc:#ff7a1a;--ok:#1f7a4a;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1726;--ink:#e8f0fa;--soft:#a9bad0;--sky:#1d5f8a;--panel:#12233a;--line:#24395a;--ok:#6fd39b;--bad:#ff8a80}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",Arial,sans-serif}
+h1,h2,h3{margin:0;line-height:1.15}
+button,input,select,textarea{font:inherit}
+button{min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+input,select,textarea{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:60px;resize:vertical}
+header{background:var(--sky);color:#10223a;padding:14px 18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header p{margin:2px 0 0;font-size:14px}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+header button{background:transparent;border-color:#10223a;color:#10223a}
+header button[aria-pressed=true]{background:#10223a;color:#fff}
+nav.tabs{display:flex;gap:6px;padding:10px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+main{padding:14px 18px 40px;max-width:1400px;margin:0 auto}
+.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.side{display:flex;flex-direction:column;gap:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:30px;font-size:13px}
+.list{display:flex;flex-direction:column;gap:4px;max-height:70vh;overflow:auto}
+.list button{text-align:left;min-height:40px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.list small{color:var(--soft);font-size:12px;white-space:nowrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.verdict{border:2px solid var(--acc);background:var(--bg);border-radius:10px;padding:12px;margin:10px 0;font-weight:600}
+.sym{color:var(--soft);margin:6px 0 0}
+.meta{color:var(--soft);font-size:13px}
+ol.steps{list-style:none;padding:0;margin:8px 0;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+ol.steps li::before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--acc);color:#1a0d00;display:grid;place-items:center;font-weight:700}
+ol.steps li.ok::before{background:var(--ok);color:#fff}
+ol.steps li.bad::before{background:var(--bad);color:#fff}
+ol.steps li.bad .ifbad{font-weight:700;color:var(--bad)}
+.kv{font-size:14px}.kv span{color:var(--soft)}
+.pf{display:flex;gap:4px;align-items:flex-start}
+.pf button{min-height:30px;padding:0 8px;font-size:13px}
+.cause{margin:6px 0}
+.bar{height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin:3px 0}
+.bar i{display:block;height:100%;background:var(--acc)}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+label{display:block;font-weight:600;font-size:13px;margin:8px 0 3px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.go{background:var(--acc);border-color:var(--acc);color:#1a0d00;font-weight:600}
+.hint{font-size:13px;color:var(--soft)}
+.case{border-top:1px solid var(--line);padding:10px 0}
+.hide{display:none!important}
+@media print{header .tools,nav.tabs,.side,.pf,.acts{display:none!important}.grid{grid-template-columns:1fr}body{background:#fff;color:#000}}
+footer{max-width:1400px;margin:0 auto;padding:0 18px 30px;color:var(--soft);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+ <div><h1>SMT Defect Lab</h1><p data-t="tag"></p></div>
+ <div class="tools">
+  <button data-l="en" aria-pressed="true">English</button><button data-l="vi" aria-pressed="false">Việt</button>
+  <button id="pr" data-t="print"></button>
+ </div>
+</header>
+<nav class="tabs">
+ <button data-tab="fix" aria-pressed="true" data-t="tFix"></button>
+ <button data-tab="log" aria-pressed="false" data-t="tLog"></button>
+ <button data-tab="ref" aria-pressed="false" data-t="tRef"></button>
+</nav>
+<main>
+<section id="fix" class="grid">
+ <div class="side">
+  <input id="q" type="search" aria-label="Search">
+  <div class="chips" id="cats"></div>
+  <div class="list" id="list"></div>
+ </div>
+ <div class="card" id="det" aria-live="polite"></div>
+</section>
+
+<section id="log" class="hide">
+ <div class="card">
+  <h2 data-t="newCase"></h2>
+  <div class="row">
+   <div><label for="cDef" data-t="defect"></label><select id="cDef"></select></div>
+   <div><label for="cLine" data-t="line"></label><input id="cLine" placeholder="L2"></div>
+   <div><label for="cMc" data-t="machine"></label><input id="cMc"></div>
+   <div><label for="cDate" data-t="date"></label><input id="cDate" type="date"></div>
+  </div>
+  <label for="cSym" data-t="symptom"></label><textarea id="cSym"></textarea>
+  <label for="cRoot" data-t="root"></label><textarea id="cRoot"></textarea>
+  <label for="cFix" data-t="fixDone"></label><textarea id="cFix"></textarea>
+  <div class="row"><div><label for="cMin" data-t="minutes"></label><input id="cMin" type="number" min="0"></div></div>
+  <div class="acts"><button class="go" id="cSave" data-t="save"></button><button id="cClear" data-t="clear"></button><span id="cSt" class="hint"></span></div>
+ </div>
+ <div class="card" style="margin-top:14px">
+  <div class="row"><input id="lq" type="search" aria-label="Search cases"></div>
+  <div class="acts">
+   <button id="exCsv" data-t="exCsv"></button><button id="exJson" data-t="exJson"></button>
+   <label class="hint" style="margin:0;display:flex;align-items:center;gap:6px;font-weight:400"><span data-t="imp"></span><input id="imJson" type="file" accept=".json" style="width:auto"></label>
+  </div>
+  <p class="hint" id="lCount"></p>
+  <p class="hint" data-t="storeNote"></p>
+  <div id="cases"></div>
+ </div>
+</section>
+
+<section id="ref" class="hide">
+ <div class="card"><h2 data-t="tRef"></h2><table id="refT"></table><p class="hint" data-t="refNote"></p></div>
+</section>
+</main>
+<footer id="disc"></footer>
+<script>
+// Each text: [vi, en] or a shared string. Step: [do, where, target, ifBad, minutes]. Cause: [cause, why, %].
+const D = [
+{id:"pick",cat:"NPM",m:"NPM-W2",t:["Pick / recognition error","Pick / recognition error"],
+sym:["Báo pickup error hoặc recognition error lặp lại trên 1 feeder/nozzle, part bị loại vào dump box.","Repeated pickup or recognition errors on one feeder/nozzle, parts rejected to the dump box."],
+v:["Thường do nozzle (bẩn, mòn, nghẹt) hoặc vị trí pick lệch so với tâm pocket. Tách lỗi theo nozzle hay theo feeder trước.","Usually the nozzle (dirty, worn, clogged) or pickup position off the pocket center. First split the error by nozzle vs by feeder."],
+s:[
+[["Xem error log: lỗi theo 1 nozzle hay 1 feeder?","Check the error log: does it follow one nozzle or one feeder?"],"NPM error history / production report",["Lỗi tập trung 1 nguồn","Errors concentrate on one source"],["Theo nozzle → bước 2. Theo feeder → bước 3.","Follows nozzle → step 2. Follows feeder → step 3."],2],
+[["Kiểm nozzle: tip mòn/sứt, bẩn, nghẹt; chạy nozzle check","Inspect the nozzle: worn/chipped tip, dirt, clog; run nozzle check"],"Head / nozzle station, nozzle check function",["Vacuum đạt ngưỡng của máy, tip phẳng sạch, reflector sạch","Vacuum within machine limit, flat clean tip, clean reflector"],["Vệ sinh hoặc thay nozzle, kiểm filter của head","Clean or replace the nozzle, check head filter"],5],
+[["Kiểm feeder: cover tape bóc đều, pitch đúng, splice không lệch","Check the feeder: cover tape peels evenly, correct pitch, splice aligned"],"Feeder / tape",["Part nằm phẳng giữa pocket khi tới vị trí pick","Part sits flat, centered in the pocket at the pick point"],["Đổi feeder khác; feeder lỗi → gửi bảo trì","Swap the feeder; send the bad one to maintenance"],5],
+[["Teach lại pickup position (X/Y offset) cho feeder đó","Re-teach the pickup position (X/Y offset) for that feeder"],"Pickup teaching / feeder offset",["Nozzle pick tại tâm part (lệch < ~0.05 mm với chip nhỏ)","Nozzle picks at part center (offset < ~0.05 mm for small chips)"],["Nếu offset trôi liên tục → feeder mòn, thay","If offset keeps drifting → worn feeder, replace"],10],
+[["So kích thước part thật với component data (dài, rộng, dày)","Compare real part size with the component data (L, W, thickness)"],"DGS component data",["Sai số trong dung sai recognition; độ dày đúng (ảnh hưởng chiều cao pick)","Within recognition tolerance; correct thickness (sets pick height)"],["Sửa data, chú ý nhà cung cấp mới/lot mới đổi kích thước hoặc màu thân","Fix the data; watch for a new vendor/lot with different size or body color"],10],
+[["Kiểm tham số recognition (đèn, ngưỡng, kiểu nhận dạng) bằng ảnh camera","Check recognition settings (lighting, threshold, method) on the camera image"],"Recognition camera / component data",["Ảnh rõ, cạnh/điện cực tách khỏi nền","Clear image, edges/electrodes separated from background"],["Chỉnh đèn/ngưỡng, thử lại 10 part","Adjust lighting/threshold, retest 10 parts"],15]],
+c:[[["Nozzle bẩn/mòn/nghẹt","Dirty/worn/clogged nozzle"],["Mất vacuum hoặc ảnh tip sai","Vacuum loss or bad tip image"],35],[["Pickup offset lệch","Pickup offset off"],["Nozzle không pick tâm part","Nozzle misses part center"],25],[["Feeder/tape","Feeder/tape"],["Pitch, cover tape, splice","Pitch, cover tape, splice"],20],[["Component data / recognition","Component data / recognition"],["Kích thước, độ dày, đèn không khớp part thật","Size, thickness, lighting do not match real part"],20]],
+ver:["Chạy 1 board hoặc ≥50 lần pick trên feeder đó, pick rate ≥99.9%.","Run 1 board or ≥50 picks on that feeder, pick rate ≥99.9%."],
+pre:[["Lịch vệ sinh nozzle theo ca","Nozzle cleaning each shift"],["Kiểm data khi đổi vendor/lot","Verify data on vendor/lot change"],["Theo dõi pick rate theo feeder hằng ngày","Track pick rate per feeder daily"]]},
+
+{id:"feeder",cat:"NPM",m:"NPM-W2",t:["Feeder không nhận","Feeder not recognized"],
+sym:["Máy không nhận feeder sau khi gắn, đèn feeder không sáng hoặc báo lỗi slot.","Machine does not recognize a feeder after mounting; feeder LED off or slot error."],
+v:["Thường là tiếp xúc connector (bẩn, cong pin) hoặc feeder lỗi. Thử feeder sang slot khác để tách lỗi.","Usually connector contact (dirty, bent pin) or a bad feeder. Move it to another slot to split the fault."],
+s:[
+[["Tháo gắn lại feeder, đảm bảo khóa chặt","Reseat the feeder, make sure it locks fully"],"Feeder cart slot",["Đèn feeder sáng, máy hiện feeder","Feeder LED on, machine shows the feeder"],["Bước 2","Step 2"],1],
+[["Gắn feeder sang slot khác; gắn feeder khác vào slot này","Put the feeder in another slot; put another feeder in this slot"],"Feeder cart",["Xác định lỗi theo feeder hay theo slot","Identify whether the fault follows feeder or slot"],["Theo feeder → bước 3. Theo slot → bước 4.","Follows feeder → step 3. Follows slot → step 4."],3],
+[["Kiểm connector feeder: bụi, pin cong, vỏ nứt","Inspect the feeder connector: dust, bent pins, cracked housing"],"Feeder connector",["Pin thẳng, sạch","Pins straight and clean"],["Thổi sạch; pin hỏng → gửi bảo trì, dùng feeder dự phòng","Blow clean; damaged pins → maintenance, use a spare feeder"],5],
+[["Kiểm connector slot trên cart và cart đã khóa/cấp nguồn","Check the cart slot connector and that the cart is locked/powered"],"Feeder cart / cart clamp",["Cart khóa chặt, các slot khác nhận bình thường","Cart locked, other slots recognized normally"],["Khóa lại cart; slot hỏng → đánh dấu không dùng, báo bảo trì","Re-lock the cart; damaged slot → tag out, call maintenance"],5]],
+c:[[["Tiếp xúc connector feeder","Feeder connector contact"],["Bụi, pin cong","Dust, bent pin"],45],[["Feeder hỏng điện","Feeder electrical fault"],["Board trong feeder lỗi","Feeder board failure"],30],[["Slot/cart","Slot/cart"],["Connector slot hoặc cart chưa khóa","Slot connector or unlocked cart"],25]],
+ver:["Feeder nhận ổn định sau 3 lần tháo gắn.","Feeder recognized consistently after 3 reseats."],
+pre:[["Vệ sinh connector feeder khi PM","Clean feeder connectors at PM"],["Không đặt feeder úp connector xuống bàn","Never set feeders down on the connector"]]},
+
+{id:"e10030004",cat:"NPM",m:"NPM-W2",t:["Lỗi production data 10030004","Production data error 10030004"],
+sym:["\"Non-conformance has been found in Prod data\", download flag, không load được chương trình.","\"Non-conformance has been found in Prod data\", download flag, program will not load."],
+v:["Dữ liệu sản xuất chưa được commit hợp lệ trong PPD. Cách sửa thường dùng: simulate rồi commit trong PPD, sau đó load lại bình thường.","Production data not validly committed in PPD. Typical fix: simulate, then commit in PPD, then load normally."],
+s:[
+[["Đăng nhập PPD bằng tài khoản có quyền commit theo quy định nơi bạn làm","Log in to PPD with an account that has commit rights under your site rules"],"PPD manager",["Đúng tài khoản","Correct account"],["Không có quyền → báo người quản lý tài khoản","No permission → contact the account admin"],1],
+[["Chạy simulate cho chương trình","Run simulate on the program"],"PPD manager",["Simulate xong không lỗi","Simulate completes without errors"],["Có lỗi → đọc lỗi, báo engineer chương trình","Errors → read them, call the program engineer"],3],
+[["Commit chương trình","Commit the program"],"PPD manager",["Commit thành công, cờ download hết","Commit succeeds, download flag clears"],["Commit lỗi → báo engineer","Commit fails → call engineer"],2],
+[["Load chương trình lại như bình thường","Load the program normally"],"NPM",["Chương trình load, máy chạy","Program loads, machine runs"],["Vẫn 10030004 → báo engineer DGS","Still 10030004 → call the DGS engineer"],3]],
+c:[[["Dữ liệu chưa commit/không khớp","Data not committed / mismatched"],["Chương trình sửa nhưng chưa simulate + commit","Program edited without simulate + commit"],90],[["Quyền tài khoản","Account permission"],["Dùng sai tài khoản","Wrong account used"],10]],
+ver:["Load lại chương trình không báo lỗi, chạy được board đầu.","Program reloads with no error, first board runs."],
+pre:[["Sau mỗi lần sửa chương trình: simulate + commit trước khi đưa xuống line","After every program edit: simulate + commit before releasing to the line"]]},
+
+{id:"support",cat:"NPM",m:"NPM-W2 / SPG",t:["Support pin","Support pin"],
+sym:["Board võng: in kém ở giữa board, part lệch/bay ở giữa, đè lên linh kiện mặt dưới.","Board sags: poor print mid-board, parts shift/missing mid-board, pins hitting bottom-side parts."],
+v:["Line dùng pin chỉnh tay: thiếu pin hoặc pin đặt sai làm board võng. Đặt pin dưới vùng part nặng/fine pitch, tránh linh kiện mặt dưới.","This line uses manual pins: missing or misplaced pins let the board sag. Put pins under heavy/fine-pitch areas, clear of bottom-side parts."],
+s:[
+[["Kiểm số lượng và vị trí pin theo board (ảnh/ghi chú setup)","Check pin count and positions for the board (setup photo/notes)"],"Printer / placer backup plate",["Pin dưới vùng fine pitch, BGA, part nặng; khoảng cách đều","Pins under fine pitch, BGA, heavy parts; even spacing"],["Bổ sung/chỉnh pin","Add/move pins"],5],
+[["Kiểm pin không chạm linh kiện mặt dưới","Make sure no pin touches a bottom-side part"],"Backup plate",["Pin chỉ chạm vùng trống/vùng test pad cho phép","Pins touch only empty areas"],["Dời pin","Move the pin"],5],
+[["Kiểm chiều cao pin đồng đều","Check all pins are the same height"],"Backup plate",["Board phẳng khi kẹp, không cong lên","Board flat when clamped, not bowed up"],["Thay pin cong/ngắn","Replace bent/short pins"],3],
+[["In 1 board, xem SPI ở giữa board","Print 1 board, check SPI at board center"],"Koh Young SPI",["Volume/height giữa board ngang mép board","Center volume/height matches the edges"],["Vẫn thấp ở giữa → thêm pin, kiểm board cong (warp)","Still low at center → add pins, check board warp"],5]],
+c:[[["Thiếu pin","Too few pins"],["Board võng khi in/đặt","Board sags during print/place"],50],[["Pin sai vị trí","Pins misplaced"],["Không đỡ vùng quan trọng","Critical area unsupported"],30],[["Board cong sẵn","Warped board"],["Vật liệu/thiết kế","Material/design"],20]],
+ver:["SPI giữa và mép board đồng đều trên 3 board liên tiếp.","Center and edge SPI uniform on 3 consecutive boards."],
+pre:[["Chụp ảnh vị trí pin cho từng board, để kèm setup sheet","Photo the pin layout per board, attach to setup sheet"]]},
+
+{id:"fid",cat:"NPM",m:"NPM-W2 / SPG / SPI",t:["Fiducial không nhận","Fiducial not recognized"],
+sym:["Máy dừng báo không nhận mark/fiducial.","Machine stops with mark/fiducial recognition error."],
+v:["Thường do fiducial bẩn/oxi hóa/dính kem hoặc tham số nhận dạng không khớp với board lot mới (màu solder mask, finish).","Usually a dirty/oxidized/paste-covered fiducial, or recognition settings that do not match a new board lot (mask color, finish)."],
+s:[
+[["Nhìn fiducial: bẩn, dính kem, oxi hóa, xước","Look at the fiducial: dirt, paste, oxidation, scratches"],"Board",["Fiducial sạch, sáng, tròn đều","Clean, bright, round fiducial"],["Lau IPA nhẹ; dính kem → làm sạch","Wipe gently with IPA; paste on it → clean it"],2],
+[["Xem ảnh mark trên máy, so với hình chuẩn","View the mark image on the machine vs. the reference"],"Mark recognition screen",["Mark rõ, tương phản tốt với nền","Mark clear with good contrast"],["Chỉnh đèn/ngưỡng của mark, thử lại","Adjust mark lighting/threshold, retry"],10],
+[["Kiểm data mark: hình dạng, kích thước, tọa độ","Check mark data: shape, size, coordinates"],"Program / board data",["Khớp board thật","Matches real board"],["Sửa data (board revision mới?)","Fix data (new board revision?)"],10],
+[["Kiểm board kẹp đúng, không cong, đúng hướng","Check board clamped correctly, flat, correct orientation"],"Conveyor / clamp",["Board phẳng, đúng chiều","Board flat, correct direction"],["Kẹp lại; board ngược → đảo","Re-clamp; reversed board → turn it"],2]],
+c:[[["Fiducial bẩn/oxi hóa","Dirty/oxidized fiducial"],["Mất tương phản","Contrast lost"],40],[["Đèn/ngưỡng không hợp lot board","Lighting/threshold vs board lot"],["Màu mask/finish khác","Different mask/finish"],30],[["Data/hướng board","Data/board orientation"],["Revision, đảo board","Revision, reversed board"],30]],
+ver:["Nhận mark ổn trên 5 board liên tiếp.","Marks recognized on 5 consecutive boards."],
+pre:[["Ghi lại tham số mark theo lot/vendor board","Record mark settings per board vendor/lot"]]},
+
+{id:"missing",cat:"NPM",m:"NPM-W2",t:["Thiếu linh kiện","Missing component"],
+sym:["AOI báo thiếu part, máy không báo pickup error.","AOI flags missing parts while the placer shows no pickup error."],
+v:["Part đã pick nhưng rơi trước/sau khi đặt: kiểm chiều cao đặt, nozzle nhả part, và AOI trước reflow để biết rơi ở đâu.","Part was picked but lost before/after placement: check placement height, nozzle release, and pre-reflow AOI to see where it is lost."],
+s:[
+[["Kiểm board ngay sau máy đặt (trước reflow)","Inspect the board right after the placer (before reflow)"],"After NPM / pre-reflow AOI",["Có part → lỗi ở băng tải/lò. Không có → lỗi ở máy đặt.","Part present → loss in conveyor/oven. Absent → loss in placer."],["Theo kết quả, đi bước 2 hoặc 4","Go to step 2 or 4 accordingly"],3],
+[["Kiểm độ dày part và placement height/load trong data","Check part thickness and placement height/load in the data"],"DGS component data",["Đúng độ dày, part chạm kem khi đặt","Correct thickness, part touches paste"],["Sửa độ dày/chiều cao đặt","Fix thickness/placement height"],10],
+[["Kiểm nozzle nhả part (blow-off) và part dính nozzle","Check nozzle release (blow-off) and parts sticking to the nozzle"],"Head / nozzle",["Part nhả hết, nozzle sạch","Part fully released, clean nozzle"],["Vệ sinh/thay nozzle, kiểm valve blow","Clean/replace nozzle, check blow valve"],5],
+[["Kiểm board bị rung/va ở băng tải, buffer, cửa lò","Check board shock/jolts at conveyors, buffers, oven entry"],"Conveyors / oven entry",["Board chạy êm, không giật khi stop","Smooth transfer, no jolt at stops"],["Chỉnh tốc độ/stopper băng tải","Adjust conveyor speed/stopper"],10],
+[["Kiểm kem tại pad đó trên SPI (thiếu kem = part không dính)","Check paste at that pad on SPI (no paste = part does not stick)"],"Koh Young SPI",["Volume đạt","Volume within spec"],["Xem lỗi Insufficient solder","See Insufficient solder"],3]],
+c:[[["Chiều cao đặt / độ dày sai","Placement height / thickness wrong"],["Part thả từ trên cao, nảy đi","Part dropped from height, bounces off"],30],[["Nozzle không nhả / dính","Nozzle release / sticking"],["Part bị mang theo","Part carried away"],25],[["Rung băng tải/lò","Conveyor/oven shock"],["Part trôi trước reflow","Part shifts off before reflow"],25],[["Thiếu kem","Low paste"],["Không giữ part","Part not held"],20]],
+ver:["0 missing trên 10 board ở AOI.","0 missing on 10 boards at AOI."],
+pre:[["Kiểm data khi đổi vendor part","Verify data on part vendor change"],["Bật/duy trì AOI trước reflow cho board mới","Use pre-reflow AOI on new boards"]]},
+
+{id:"misalign",cat:"NPM",m:"NPM-W2",t:["Lệch vị trí (misalignment)","Misalignment"],
+sym:["Part lệch X/Y hoặc xoay trên AOI.","Parts shifted in X/Y or rotated at AOI."],
+v:["Xác định lệch có hệ thống (cùng hướng, cùng part) hay ngẫu nhiên. Có hệ thống → data/offset/fiducial; ngẫu nhiên → nozzle, rung, kem.","Decide if the shift is systematic (same direction, same part) or random. Systematic → data/offset/fiducial; random → nozzle, vibration, paste."],
+s:[
+[["So lệch trước và sau reflow","Compare shift before vs after reflow"],"Pre-reflow AOI / visual",["Trước reflow đã lệch → máy đặt; sau mới lệch → reflow/kem","Shifted before reflow → placer; only after → reflow/paste"],["Theo kết quả","Follow the result"],5],
+[["Xem lệch cùng hướng trên mọi board?","Is the shift in the same direction on every board?"],"AOI data",["Cùng hướng = có hệ thống","Same direction = systematic"],["Có hệ thống → bước 3; ngẫu nhiên → bước 4","Systematic → step 3; random → step 4"],5],
+[["Kiểm tọa độ/góc trong chương trình và kích thước part trong data; kiểm fiducial","Check coordinates/angle in the program and part size in data; check fiducials"],"DGS / program",["Tọa độ khớp tâm pad","Coordinates match pad center"],["Sửa offset tọa độ, sửa data","Fix coordinate offset, fix data"],15],
+[["Kiểm nozzle, placement load, kem (smear, chiều cao) và rung băng tải","Check nozzle, placement load, paste (smear, height) and conveyor shock"],"Head / SPI / conveyor",["Nozzle tốt, kem đạt SPI, board chạy êm","Good nozzle, paste in SPI spec, smooth transfer"],["Sửa từng mục","Fix item by item"],15],
+[["Nếu chỉ lệch sau reflow: kiểm pad thiết kế lệch, kem lệch pad, ramp lò","If only after reflow: check pad design imbalance, paste offset, oven ramp"],"SPI offset / profile",["Kem đúng tâm pad (offset < ~15% bề rộng pad)","Paste centered (offset < ~15% of pad width)"],["Chỉnh offset in; xem lỗi Tombstone","Adjust print offset; see Tombstone"],10]],
+c:[[["Tọa độ/data sai","Coordinates/data wrong"],["Lệch có hệ thống","Systematic shift"],35],[["Nozzle/placement","Nozzle/placement"],["Lệch ngẫu nhiên","Random shift"],25],[["Kem lệch / reflow kéo","Paste offset / reflow pull"],["Part bị kéo theo kem","Part pulled by paste"],25],[["Rung","Vibration"],["Trôi trước reflow","Shifts before reflow"],15]],
+ver:["Lệch trong giới hạn IPC-A-610 Class 3 trên 10 board.","Within IPC-A-610 Class 3 limits on 10 boards."],
+pre:[["Kiểm FAI board đầu mỗi chương trình mới","FAI the first board of each new program"]]},
+
+{id:"polarity",cat:"NPM",m:"NPM-W2",t:["Sai cực tính","Wrong polarity"],
+sym:["Diode, tụ tantalum, IC bị xoay ngược.","Diodes, tantalum caps, ICs placed reversed."],
+v:["Thường do góc trong chương trình/data, hoặc hướng part trong tape/tray khác lần trước (vendor mới).","Usually the program/data angle, or a different part orientation in tape/tray (new vendor)."],
+s:[
+[["So hướng part trong tape/tray với lần chạy trước","Compare part orientation in tape/tray with the last run"],"Feeder / tray",["Cùng hướng","Same orientation"],["Khác → sửa góc feed trong data cho vendor này","Different → fix feed angle in data for this vendor"],3],
+[["Kiểm góc đặt trong chương trình với silkscreen/bản vẽ","Check placement angle in the program vs silkscreen/drawing"],"Program",["Khớp dấu cực trên board","Matches board polarity mark"],["Sửa góc, simulate + commit","Fix angle, simulate + commit"],10],
+[["Kiểm AOI có check cực tính cho part này","Make sure AOI checks polarity on this part"],"Koh Young AOI library",["AOI bắt được part ngược","AOI catches a reversed part"],["Bổ sung check polarity trong library","Add polarity check to the library"],15]],
+c:[[["Hướng part trong tape khác","Different tape orientation"],["Vendor/lot mới","New vendor/lot"],45],[["Góc trong chương trình","Program angle"],["Lỗi lập trình","Programming error"],40],[["AOI không bắt","AOI misses it"],["Library thiếu check","Library missing check"],15]],
+ver:["FAI 1 board, AOI bắt được mẫu ngược cố ý.","FAI 1 board; AOI catches a deliberately reversed sample."],
+pre:[["Kiểm hướng tape khi đổi vendor","Check tape orientation on vendor change"]]},
+
+{id:"wrongpart",cat:"NPM",m:"NPM-W2",t:["Sai linh kiện","Wrong part"],
+sym:["Part sai giá trị/sai loại tại vị trí.","Wrong value/type part at a location."],
+v:["Gần như luôn do setup feeder (reel sai slot) hoặc splice sai reel. Kiểm verify feeder trước.","Almost always feeder setup (reel in wrong slot) or a splice with the wrong reel. Check feeder verification first."],
+s:[
+[["Đối chiếu reel trên slot đó với setup sheet/verify","Compare the reel on that slot with the setup sheet/verification"],"Feeder cart",["Đúng mã reel","Correct reel"],["Thay đúng reel, cách ly board đã chạy","Load the correct reel, quarantine boards already built"],3],
+[["Kiểm splice gần nhất","Check the latest splice"],"Feeder / tape",["Hai đoạn tape cùng mã","Both tape segments same part"],["Cắt splice sai, ghi nhận","Remove the wrong splice, record it"],3],
+[["Kiểm chương trình gán đúng part cho vị trí","Check the program assigns the right part to the location"],"Program / BOM",["Khớp BOM","Matches BOM"],["Sửa chương trình","Fix the program"],10]],
+c:[[["Reel sai slot","Reel in wrong slot"],["Setup","Setup"],55],[["Splice sai","Wrong splice"],["Thay reel giữa ca","Mid-shift reel change"],30],[["Chương trình/BOM","Program/BOM"],["Lỗi dữ liệu","Data error"],15]],
+ver:["Kiểm lại toàn bộ feeder verify, FAI 1 board.","Re-verify all feeders, FAI 1 board."],
+pre:[["Verify mỗi lần thay reel/splice","Verify every reel change/splice"]]},
+
+{id:"tomb",cat:"Process",m:"SPG / NPM / Reflow",t:["Tombstone","Tombstone"],
+sym:["Chip nhỏ (0402/0201) dựng đứng một đầu sau reflow.","Small chips (0402/0201) stand up on one end after reflow."],
+v:["Hai đầu chảy không cùng lúc: kem lệch giữa 2 pad, part đặt lệch, hoặc profile tăng nhiệt quá nhanh qua liquidus. Kiểm SPI 2 pad trước.","The two ends wet at different times: unequal paste between pads, off-center placement, or a profile ramping too fast through liquidus. Check SPI on both pads first."],
+s:[
+[["So volume SPI 2 pad của part bị lỗi","Compare SPI volume of the two pads"],"Koh Young SPI",["Chênh lệch < ~10–15%","Difference < ~10–15%"],["Vệ sinh stencil, chỉnh in; xem pad thiết kế","Clean stencil, adjust print; check pad design"],5],
+[["Kiểm vị trí đặt trước reflow","Check placement before reflow"],"Pre-reflow AOI",["Part ở tâm, phủ đều 2 pad","Part centered, equal overlap on both pads"],["Sửa offset/data","Fix offset/data"],5],
+[["Kiểm profile: soak và ramp qua liquidus","Check profile: soak and ramp through liquidus"],"Heller profile (thermocouple)",["Soak 150–200 °C 60–120 s (SAC); ramp qua liquidus ≤ ~3 °C/s; ΔT trên board ≤ ~10 °C trước liquidus","Soak 150–200 °C 60–120 s (SAC); ramp through liquidus ≤ ~3 °C/s; board ΔT ≤ ~10 °C before liquidus"],["Kéo dài soak để cân nhiệt","Lengthen soak to even out temperature"],30],
+[["Kiểm pad bất đối xứng / nối ground plane lớn","Check pad asymmetry / one pad tied to a large ground plane"],"Gerber / board",["Pad đối xứng, có thermal relief","Symmetric pads with thermal relief"],["Cân lại lượng kem 2 pad bằng aperture stencil; báo DFM","Compensate in stencil aperture; raise a DFM note"],20],
+[["Xem placement pressure / độ dày part","Check placement pressure / part thickness"],"DGS component data",["Part ấn nhẹ vào kem","Part pressed lightly into paste"],["Sửa độ dày/chiều cao","Fix thickness/height"],10]],
+c:[[["Kem lệch giữa 2 pad","Unequal paste"],["Lực căng bề mặt không cân","Unbalanced surface tension"],30],[["Đặt lệch","Off-center placement"],["Một đầu ướt trước","One end wets first"],25],[["Profile/ΔT","Profile/ΔT"],["Một pad tới liquidus trước","One pad reaches liquidus first"],25],[["Pad/thermal mass","Pad/thermal mass"],["Ground plane hút nhiệt","Ground plane sinks heat"],20]],
+ver:["0 tombstone trên ≥10 board; kiểm SPI 2 pad đều.","0 tombstones on ≥10 boards; SPI balanced."],
+pre:[["Dùng aperture home-plate/giảm 10% cho chip nhỏ","Home-plate or 10% reduced apertures for small chips"],["Profile có soak đủ","Profile with adequate soak"]]},
+
+{id:"insuff",cat:"Printer",m:"SPG / SPI",t:["Thiếu kem / thiếu thiếc","Insufficient solder"],
+sym:["SPI báo volume thấp, hoặc mối hàn thiếu thiếc sau reflow.","SPI low volume, or starved joints after reflow."],
+v:["Thường do aperture nghẹt/kem khô (rút kém) hoặc area ratio thấp. Lỗi tăng dần theo số board từ lúc lau → nghẹt; lỗi ngay board đầu → stencil/thiết kế.","Usually clogged apertures/dry paste (poor release) or low area ratio. Getting worse since the last wipe → clogging; from the first board → stencil/design."],
+s:[
+[["Lỗi từ board đầu hay tăng dần?","From the first board or building up?"],"SPI trend",["Xác định kiểu lỗi","Identify the pattern"],["Tăng dần → bước 2; từ đầu → bước 4","Builds up → step 2; from start → step 4"],2],
+[["Kiểm aperture nghẹt, tần suất lau mặt dưới","Check clogged apertures, underside wipe frequency"],"SPG stencil / cleaning settings",["Aperture sạch; lau theo chu kỳ (vd mỗi 3–10 board, wet/vac/dry)","Clean apertures; wipe cycle (e.g. every 3–10 boards, wet/vac/dry)"],["Tăng tần suất lau, kiểm giấy/dung môi","Wipe more often, check paper/solvent"],5],
+[["Kiểm kem: thời gian trên stencil, lượng cuộn kem, nhiệt/ẩm","Check paste: time on stencil, roll size, temperature/humidity"],"Stencil / room",["Cuộn kem Ø ~10–20 mm; trong stencil life của datasheet; ~25 °C, RH 30–60%","Paste roll Ø ~10–20 mm; within datasheet stencil life; ~25 °C, RH 30–60%"],["Thêm/thay kem mới","Add/replace with fresh paste"],5],
+[["Tính area ratio aperture lỗi","Calculate the failing aperture area ratio"],"Stencil design",["Area ratio ≥ 0.66, aspect ratio ≥ 1.5 (IPC-7525)","Area ratio ≥ 0.66, aspect ratio ≥ 1.5 (IPC-7525)"],["Đổi stencil mỏng hơn/step, hoặc kem type 4","Thinner/step stencil, or type 4 paste"],10],
+[["Kiểm thông số in: áp lực, tốc độ, tốc độ tách","Check print settings: pressure, speed, separation speed"],"SPG print parameters",["Stencil sạch sau mỗi lượt (áp lực vừa đủ); tách chậm cho fine pitch (~0.5–1 mm/s)","Stencil wiped clean each stroke (just enough pressure); slow separation for fine pitch (~0.5–1 mm/s)"],["Áp lực quá cao làm múc kem (scooping) ở pad lớn → giảm","Too much pressure scoops large pads → reduce"],10],
+[["Kiểm support pin và gasketing","Check support pins and gasketing"],"Backup plate",["Board phẳng, kín sát stencil","Board flat and sealed to stencil"],["Xem lỗi Support pin","See Support pin"],5]],
+c:[[["Aperture nghẹt / lau ít","Clogged apertures / infrequent wipe"],["Kem không rút ra","Paste does not release"],35],[["Area ratio thấp","Low area ratio"],["Kem dính thành aperture","Paste sticks to walls"],25],[["Kem khô/hết hạn trên stencil","Dry/expired paste"],["Độ nhớt tăng","Viscosity rises"],20],[["Thông số in / support","Print settings / support"],["Scooping, gasketing kém","Scooping, poor gasketing"],20]],
+ver:["SPI volume trong spec trên 10 board liên tiếp.","SPI volume in spec on 10 consecutive boards."],
+pre:[["Theo dõi SPI trend theo số board sau lau","Track SPI trend vs boards since wipe"],["Ghi thời gian mở kem","Log paste open time"]]},
+
+{id:"bridge",cat:"Printer",m:"SPG / SPI / NPM",t:["Bridging (chạm thiếc)","Bridging"],
+sym:["Thiếc nối 2 chân cạnh nhau sau reflow, thường ở fine pitch.","Solder shorts between adjacent leads after reflow, usually fine pitch."],
+v:["Kiểm SPI tại vị trí bridging trước. Height cao → tăng áp lực và tốc độ; volume cao (kem loang) → giảm áp lực và tốc độ. Sau đó độ dày part, alignment, mount gap.","Check SPI at the bridging location first. Height high → increase pressure and speed; volume high (paste spread) → decrease pressure and speed. Then part thickness, alignment, mount gap."],
+s:[
+[["Bridging từ board đầu hay xuất hiện khi đang chạy?","Bridging from the first boards or appearing while running?"],"AOI / history",["Xác định kiểu","Identify the pattern"],["Từ đầu → chỉ tập trung SPI + printer. Khi đang chạy → kiểm thời gian kem trên stencil trước, rồi bước 2–4","From start → focus SPI + printer only. While running → check paste time on stencil first, then steps 2–4"],2],
+[["Kiểm SPI tại vị trí bridging: height và volume","Check SPI at the bridging location: height and volume"],"Koh Young SPI",["Trong spec, không smear giữa pad","In spec, no smear between pads"],["Height cao → tăng áp lực + tốc độ. Volume cao/loang → giảm áp lực + tốc độ","High height → more pressure + speed. High volume/spread → less pressure + speed"],5],
+[["Kiểm mặt dưới stencil và lau","Check stencil underside and wiping"],"SPG",["Mặt dưới sạch, không kem dính","Clean underside, no paste"],["Lau mặt dưới, tăng tần suất","Wipe underside, more frequently"],5],
+[["Kiểm độ dày part, alignment, mount gap (chiều cao đặt)","Check part thickness, alignment, mount gap (placement height)"],"DGS component data / AOI",["Part không ép kem tràn ra","Part does not squeeze paste out"],["Sửa độ dày/chiều cao đặt, offset","Fix thickness/placement height, offset"],10],
+[["Kiểm aperture: giảm ~10% hoặc thu hẹp bề rộng cho fine pitch","Check apertures: ~10% reduction or narrower width for fine pitch"],"Stencil design",["Khe giữa aperture đủ, kem không chạm nhau","Enough web between apertures"],["Đặt stencil mới","Order a revised stencil"],10]],
+c:[[["Kem quá nhiều/loang","Excess/spread paste"],["In: áp lực/tốc độ/smear","Print pressure/speed/smear"],40],[["Kem để lâu trên stencil","Paste too long on stencil"],["Sụp kem (slump)","Slump"],20],[["Đặt ép kem","Placement squeezes paste"],["Mount gap/độ dày sai","Mount gap/thickness wrong"],20],[["Aperture","Aperture"],["Không giảm cho fine pitch","Not reduced for fine pitch"],20]],
+ver:["0 bridging trên 10 board, SPI ổn định.","0 bridging on 10 boards, stable SPI."],
+pre:[["Giới hạn thời gian kem trên stencil","Limit paste time on stencil"],["Aperture giảm cho fine pitch","Reduced fine-pitch apertures"]]},
+
+{id:"smear",cat:"Printer",m:"SPG",t:["Printer in nhòe / bỏ sót","Printer smear / skipping"],
+sym:["Kem nhòe ra ngoài pad, hoặc pad trống/thiếu một vùng.","Paste smeared off pads, or pads/areas left empty."],
+v:["Nhòe → gasketing kém (board không kín stencil), mặt dưới bẩn, áp lực cao. Bỏ sót → thiếu kem, squeegee mòn/không phủ, aperture nghẹt.","Smear → poor gasketing, dirty underside, high pressure. Skipping → low paste, worn/short squeegee, clogged apertures."],
+s:[
+[["Kiểm cuộn kem có lăn đủ dài toàn bộ vùng in","Check the paste roll covers the full print length"],"SPG stencil",["Cuộn kem Ø ~10–20 mm, phủ hết vùng aperture","Roll Ø ~10–20 mm across all apertures"],["Thêm kem","Add paste"],2],
+[["Kiểm mặt dưới stencil và chu kỳ lau","Check stencil underside and wipe cycle"],"SPG cleaning",["Sạch","Clean"],["Lau, kiểm giấy lau/dung môi/vacuum","Wipe; check paper/solvent/vacuum"],5],
+[["Kiểm squeegee: mẻ, mòn, cong, đủ dài","Check squeegee: nicks, wear, bent, long enough"],"Squeegee",["Mép thẳng, không mẻ","Straight, no nicks"],["Thay squeegee","Replace squeegee"],5],
+[["Kiểm gasketing: support pin, kẹp board, độ phẳng","Check gasketing: support pins, clamping, flatness"],"Backup / clamp",["Board kín sát stencil","Board sealed to stencil"],["Chỉnh pin/kẹp","Fix pins/clamp"],5],
+[["Kiểm stencil: căng, móp, aperture nghẹt","Check stencil: tension, dents, clogged apertures"],"Stencil",["Phẳng, căng đều","Flat, even tension"],["Thay stencil","Replace stencil"],5]],
+c:[[["Gasketing kém","Poor gasketing"],["Kem lọt dưới stencil","Paste escapes under stencil"],30],[["Mặt dưới bẩn","Dirty underside"],["Lau thiếu","Insufficient wiping"],25],[["Squeegee","Squeegee"],["Mòn/mẻ","Worn/nicked"],20],[["Thiếu kem","Low paste"],["Cuộn kem nhỏ","Small roll"],25]],
+ver:["SPI sạch trên 5 board.","Clean SPI on 5 boards."],
+pre:[["Kiểm squeegee khi PM","Inspect squeegees at PM"]]},
+
+{id:"spixfer",cat:"Printer",m:"SPG → SPI",t:["Lỗi chuyển board printer → SPI","Printer to SPI transfer error"],
+sym:["\"PCB info transfer Error\": board in xong không sang SPI; chế độ PASS thì chạy được.","\"PCB info transfer Error\": printed board will not move to SPI; PASS mode runs."],
+v:["Nguyên nhân hay gặp: middle belt của print stage mòn hoặc trượt. Thay belt.","Common cause: the print stage middle belt is worn or slipping. Replace the belt."],
+s:[
+[["Quan sát middle belt print stage khi chuyển board","Watch the print stage middle belt during transfer"],"SPG print stage conveyor",["Belt chạy đều, không trượt, không mòn","Belt runs evenly, no slip, no wear"],["Belt mòn/trượt → thay belt","Worn/slipping → replace belt"],5],
+[["Kiểm sensor board và tín hiệu SMEMA giữa printer và SPI","Check board sensors and SMEMA signals between printer and SPI"],"Conveyor sensors / SMEMA cable",["Sensor báo đúng, cáp chắc","Sensors trigger correctly, cable secure"],["Vệ sinh sensor, cắm lại cáp","Clean sensor, reseat cable"],5],
+[["Kiểm độ rộng băng tải 2 máy khớp board","Check both conveyor widths match the board"],"Conveyor width",["Board trượt nhẹ, không kẹt","Board slides freely"],["Chỉnh width","Adjust width"],5]],
+c:[[["Middle belt mòn/trượt","Middle belt worn/slipping"],["Board không ra đúng thời gian","Board does not exit on time"],70],[["Sensor/SMEMA","Sensor/SMEMA"],["Tín hiệu sai","Wrong signal"],20],[["Width","Width"],["Kẹt","Jam"],10]],
+ver:["Chạy 20 board không lỗi, tắt PASS mode.","20 boards without error, PASS mode off."],
+pre:[["Thêm kiểm belt print stage vào PM","Add print stage belt check to PM"]]},
+
+{id:"jam",cat:"Conveyor",m:"All",t:["Kẹt board","Board jam"],
+sym:["Board kẹt trên băng tải hoặc giữa 2 máy.","Board jams on a conveyor or between machines."],
+v:["Thường là width băng tải, board cong, hoặc sensor/stopper. Kiểm width trước.","Usually conveyor width, warped board, or a sensor/stopper. Check width first."],
+s:[
+[["Kiểm width băng tải với board","Check conveyor width against the board"],"Conveyor",["Hở ~0.5–1 mm mỗi bên tổng (board trượt nhẹ)","~0.5–1 mm total clearance (board slides freely)"],["Chỉnh width","Adjust width"],3],
+[["Kiểm board cong/mép board có vật cản (break-away, part sát mép)","Check board warp/edge obstructions (break-aways, parts near edge)"],"Board",["Board phẳng, mép trống ≥ khoảng yêu cầu của băng tải","Flat board, edge clearance meets conveyor need"],["Dùng carrier/pallet","Use a carrier/pallet"],5],
+[["Kiểm sensor, stopper, belt","Check sensors, stopper, belts"],"Conveyor",["Sensor sạch, stopper lên xuống đúng, belt không mòn","Clean sensors, stopper moves correctly, belts OK"],["Vệ sinh/thay","Clean/replace"],10],
+[["Ở lò: kiểm width rail lò và chain","In the oven: check rail width and chain"],"Heller rail",["Width đúng, rail song song","Correct width, parallel rails"],["Chỉnh rail; board cong do nhiệt → support giữa","Adjust rails; heat warp → center support"],10]],
+c:[[["Width sai","Wrong width"],["Kẹt/rơi","Jam/drop"],40],[["Board cong","Warped board"],["Kẹt ở lò/máy","Jams in oven/machine"],25],[["Sensor/stopper/belt","Sensor/stopper/belt"],["Tín hiệu/cơ khí","Signal/mechanical"],35]],
+ver:["20 board chạy qua line không kẹt.","20 boards through the line without jam."],
+pre:[["Ghi width cho từng board trong setup sheet","Record width per board in the setup sheet"]]},
+
+{id:"spihome",cat:"SPI",m:"Koh Young SPI",t:["SPI conveyor homing failed (Error 2720)","SPI conveyor homing failed (Error 2720)"],
+sym:["[MCS] Warning, Error No.2720 \"Conveyor Homing has failed. Check the condition of the conveyor limit sensor\" sau khi load chương trình mới .","[MCS] Warning, Error No.2720 \"Conveyor Homing has failed. Check the condition of the conveyor limit sensor\" after loading a new program ."],
+v:["Đã gặp: load lại chương trình là hết ngay; hiếm khi xảy ra. Nguyên nhân gốc chưa rõ, nghi limit sensor/width.","Known: reloading the program clears it at once; rare. Root cause unknown, suspect limit sensor/width."],
+s:[
+[["Load lại chương trình","Reload the program"],"Koh Young SPI",["Hết lỗi","Error clears"],["Vẫn lỗi → bước 2","Still there → step 2"],2],
+[["Kiểm limit sensor băng tải: bẩn, lệch, dây","Check the conveyor limit sensor: dirt, alignment, wiring"],"SPI conveyor",["Sensor sáng/tắt đúng khi chặn","Sensor toggles when blocked"],["Vệ sinh/chỉnh; báo bảo trì","Clean/align; call maintenance"],10],
+[["Ghi lại thời điểm, chương trình, width trước/sau","Log time, program, width before/after"],"Case log",["Đủ dữ liệu để tìm quy luật","Enough data to find a pattern"],["Lưu case trong nhật ký bên dưới","Save a case in the log below"],2]],
+c:[[["Width/homing sau đổi chương trình","Width/homing after program change"],["Chưa xác nhận","Unconfirmed"],60],[["Limit sensor","Limit sensor"],["Chưa xác nhận","Unconfirmed"],40]],
+ver:["Load chương trình mới 5 lần không lỗi.","5 program loads without error."],
+pre:[["Ghi mỗi lần xảy ra để tìm nguyên nhân gốc","Log every occurrence to find the root cause"]]},
+
+{id:"void",cat:"Reflow",m:"SPG / Heller / X-ray",t:["Voiding (rỗ khí)","Voiding"],
+sym:["X-ray thấy rỗ trong mối hàn BGA hoặc thermal pad QFN/DPAK.","X-ray shows voids in BGA joints or QFN/DPAK thermal pads."],
+v:["Khí flux không thoát kịp. Với thermal pad: chia aperture dạng ô cửa sổ (windowpane) có kênh thoát khí; với profile: soak đủ để flux bay hơi trước liquidus.","Flux volatiles cannot escape. Thermal pads: windowpane apertures with vent channels; profile: enough soak to outgas before liquidus."],
+s:[
+[["Xác định vị trí void: thermal pad hay ball BGA, có via-in-pad?","Locate voids: thermal pad or BGA ball, any via-in-pad?"],"X-ray / Gerber",["Biết loại void","Void type known"],["Via-in-pad hở → báo DFM (plug/cap via)","Open via-in-pad → DFM note (plug/cap vias)"],10],
+[["Kiểm aperture thermal pad","Check thermal pad aperture"],"Stencil design",["Windowpane, phủ kem ~50–80% diện tích pad, có kênh thoát","Windowpane, ~50–80% paste coverage, vent channels"],["Đổi stencil","Revise stencil"],10],
+[["Kiểm profile: soak / ramp-to-peak","Check profile: soak / ramp-to-peak"],"Heller profile",["SAC: soak 150–200 °C 60–120 s, TAL 45–90 s (theo datasheet kem)","SAC: soak 150–200 °C 60–120 s, TAL 45–90 s (per paste datasheet)"],["Kéo dài soak, thử TAL dài hơn trong giới hạn","Lengthen soak, try longer TAL within limits"],30],
+[["Kiểm kem: hạn dùng, hồi nhiệt đủ, độ ẩm","Check paste: shelf life, fully warmed, humidity"],"Paste handling",["Hồi nhiệt đủ theo datasheet (thường ~4 h), không mở khi còn lạnh","Warmed per datasheet (often ~4 h), not opened cold"],["Dùng kem mới","Use fresh paste"],5],
+[["Kiểm tiêu chuẩn chấp nhận","Check acceptance criteria"],"IPC-A-610 / customer spec",["BGA: theo IPC-A-610 phiên bản đang dùng (khoảng 25–30% diện tích ball); thermal pad theo spec khách hàng","BGA: per the IPC-A-610 revision in use (about 25–30% of ball area); thermal pad per customer spec"],["Ngoài spec → cách ly, sửa","Out of spec → quarantine, rework"],5]],
+c:[[["Aperture thermal pad đặc","Solid thermal pad aperture"],["Khí bị nhốt dưới part","Gas trapped under part"],35],[["Profile soak ngắn","Short soak"],["Flux chưa bay hơi hết","Flux not outgassed"],25],[["Via-in-pad","Via-in-pad"],["Khí/thiếc chui vào via","Gas/solder through via"],20],[["Kem/ẩm","Paste/moisture"],["Hơi ẩm thành khí","Moisture outgassing"],20]],
+ver:["X-ray 5 board, void dưới giới hạn spec.","X-ray 5 boards, voids under spec limit."],
+pre:[["Chuẩn hóa aperture windowpane cho thermal pad","Standard windowpane apertures for thermal pads"]]},
+
+{id:"ball",cat:"Reflow",m:"SPG / NPM / Heller",t:["Bi thiếc / mid-chip bead","Solder balls / mid-chip beads"],
+sym:["Bi thiếc nhỏ bên cạnh chip (mid-chip) hoặc rải rác quanh mối hàn.","Small solder beads beside chips (mid-chip) or scattered around joints."],
+v:["Mid-chip bead: kem bị ép xuống dưới thân chip → dùng aperture home-plate/giảm 10%. Bi rải rác: kem ẩm/ramp quá nhanh làm bắn, hoặc kem dính mặt dưới stencil.","Mid-chip beads: paste squeezed under the chip body → home-plate/10% reduced apertures. Scattered balls: moist paste/fast ramp spattering, or paste on stencil underside."],
+s:[
+[["Phân loại: mid-chip hay rải rác","Classify: mid-chip or scattered"],"AOI / visual",["Biết loại","Type known"],["Mid-chip → bước 2–3; rải rác → bước 4–5","Mid-chip → steps 2–3; scattered → steps 4–5"],2],
+[["Kiểm aperture chip","Check chip apertures"],"Stencil design",["Home-plate hoặc inverted home-plate, giảm ~10%","Home-plate or inverted home-plate, ~10% reduction"],["Đổi stencil","Revise stencil"],10],
+[["Kiểm placement load/chiều cao đặt","Check placement load/height"],"DGS component data",["Không ép kem tràn ra","Does not squeeze paste out"],["Sửa độ dày/chiều cao","Fix thickness/height"],10],
+[["Kiểm ramp preheat","Check preheat ramp"],"Heller profile",["Ramp 1–3 °C/s","Ramp 1–3 °C/s"],["Giảm ramp","Reduce ramp"],30],
+[["Kiểm kem (hồi nhiệt, ẩm) và mặt dưới stencil","Check paste (warm-up, moisture) and stencil underside"],"Paste / SPG",["Kem hồi nhiệt đủ, mặt dưới sạch","Paste fully warmed, clean underside"],["Thay kem, tăng lau","Replace paste, wipe more"],5]],
+c:[[["Aperture chip","Chip aperture"],["Kem dưới thân chip","Paste under body"],35],[["Ép kem khi đặt","Paste squeezed by placement"],["Chiều cao đặt thấp","Placement too low"],20],[["Ramp nhanh / kem ẩm","Fast ramp / moist paste"],["Bắn thiếc","Spattering"],25],[["Mặt dưới bẩn","Dirty underside"],["Kem lạc","Stray paste"],20]],
+ver:["0 bead trên 10 board ở AOI.","0 beads on 10 boards at AOI."],
+pre:[["Home-plate cho mọi chip ≤0603","Home-plate for all chips ≤0603"]]},
+
+{id:"hip",cat:"Reflow",m:"SPG / NPM / Heller",t:["Head-in-pillow (BGA)","Head-in-pillow (BGA)"],
+sym:["Ball BGA nằm trên kem nhưng không hòa vào nhau; thường lộ ra khi test chức năng/rung, x-ray thẳng khó thấy.","BGA ball rests on paste without coalescing; often found at functional/vibration test, hard to see on top-down x-ray."],
+v:["Ball và kem tách nhau khi chảy do BGA/board cong ở nhiệt độ cao, thiếu kem, hoặc flux cạn trước liquidus. Tăng kem, giảm soak dài/nóng, kiểm warpage.","Ball and paste separate during reflow due to BGA/board warpage at temperature, low paste, or exhausted flux before liquidus. More paste, avoid long/hot soak, check warpage."],
+s:[
+[["Kiểm SPI volume tại BGA","Check SPI volume at the BGA"],"Koh Young SPI",["Volume đủ và đều mọi pad","Adequate, uniform volume"],["Tăng aperture (1:1 hoặc lớn hơn nhẹ), kiểm area ratio","Enlarge apertures (1:1 or slightly over), check area ratio"],5],
+[["Kiểm profile: soak không quá dài/nóng, TAL đủ","Check profile: soak not too long/hot, enough TAL"],"Heller profile (TC dưới BGA)",["TC dưới BGA đạt TAL 45–90 s, peak 235–250 °C (SAC)","TC under BGA reaches TAL 45–90 s, peak 235–250 °C (SAC)"],["Rút soak, tăng TAL/peak trong giới hạn part","Shorten soak, raise TAL/peak within part limits"],30],
+[["Kiểm BGA: ball oxi hóa, MSL/bake","Check BGA: oxidized balls, MSL/bake"],"MSD control",["Trong floor life, bake đúng J-STD-033","Within floor life, baked per J-STD-033"],["Bake theo J-STD-033","Bake per J-STD-033"],10],
+[["Kiểm placement: lực đặt, lệch","Check placement: force, offset"],"NPM",["Ball đặt đúng tâm pad, ép nhẹ vào kem","Balls centered, pressed lightly into paste"],["Sửa data","Fix data"],10],
+[["Xác nhận bằng x-ray nghiêng hoặc dye-and-pry trên mẫu","Confirm with oblique x-ray or dye-and-pry on a sample"],"Lab",["Không có HiP","No HiP"],["Cân nhắc nitrogen hoặc dip flux","Consider nitrogen or flux dipping"],60]],
+c:[[["Warpage BGA/board","BGA/board warpage"],["Ball nhấc khỏi kem","Ball lifts from paste"],35],[["Thiếu kem","Low paste"],["Không bù được khe","Gap not bridged"],25],[["Flux cạn / oxi hóa","Flux exhausted / oxidation"],["Soak dài/nóng","Long/hot soak"],25],[["Ball oxi hóa / MSL","Ball oxidation / MSL"],["Không thấm ướt","Poor wetting"],15]],
+ver:["X-ray nghiêng/dye-and-pry mẫu không có HiP.","Oblique x-ray/dye-and-pry sample shows no HiP."],
+pre:[["Thermocouple dưới BGA khi làm profile","TC under the BGA when profiling"],["Quản lý MSL chặt","Strict MSL control"]]},
+
+{id:"cold",cat:"Reflow",m:"Heller",t:["Mối hàn nguội / thấm ướt kém","Cold joint / poor wetting"],
+sym:["Mối hàn xám, sần, kem chưa chảy hết hoặc thiếc không bò lên chân/pad.","Dull, grainy joints, paste not fully reflowed or solder not wetting lead/pad."],
+v:["Thường thiếu nhiệt tại part nặng (peak/TAL thấp). Lưu ý: mối SAC có bề mặt mờ là bình thường; cần nhìn độ thấm ướt (góc tiếp xúc), không chỉ độ bóng.","Usually not enough heat at heavy parts (low peak/TAL). Note: SAC joints are normally duller; judge wetting (contact angle), not shine."],
+s:[
+[["Làm profile với TC tại part nặng nhất và nhẹ nhất","Profile with TCs on the heaviest and lightest parts"],"Heller profile",["SAC: peak 235–250 °C, TAL (>217 °C) 45–90 s. SnPb: peak 205–225 °C, TAL (>183 °C) 45–90 s","SAC: peak 235–250 °C, TAL (>217 °C) 45–90 s. SnPb: peak 205–225 °C, TAL (>183 °C) 45–90 s"],["Tăng nhiệt zone/giảm tốc băng tải, giữ trong giới hạn part","Raise zones/slow the belt, within part limits"],45],
+[["Kiểm part/board oxi hóa, hết hạn","Check parts/board for oxidation, expired stock"],"Stores / solderability",["Thấm ướt tốt trên mẫu thử","Good wetting on a sample"],["Test solderability, thay lot","Solderability test, change lot"],30],
+[["Kiểm kem: đúng loại, còn hạn, đúng hợp kim với profile","Check paste: right type, in date, alloy matches profile"],"Paste",["Profile đúng hợp kim (SnPb vs SAC)","Profile matches alloy (SnPb vs SAC)"],["Đổi đúng profile","Load the right profile"],5],
+[["Kiểm rung khi làm nguội (băng tải lò)","Check vibration during cooling (oven conveyor)"],"Heller cooling zone",["Chain êm","Smooth chain"],["Bảo trì chain","Maintain chain"],10]],
+c:[[["Thiếu nhiệt part nặng","Under-heated heavy part"],["Peak/TAL thấp","Low peak/TAL"],45],[["Oxi hóa","Oxidation"],["Khả năng hàn kém","Poor solderability"],25],[["Sai profile/kem","Wrong profile/paste"],["SnPb vs SAC","SnPb vs SAC"],20],[["Rung khi nguội","Vibration on cooling"],["Mối hàn xáo trộn","Disturbed joint"],10]],
+ver:["Profile đạt ở mọi TC; mối hàn đạt IPC-A-610 Class 3.","Profile in window at all TCs; joints meet IPC-A-610 Class 3."],
+pre:[["Profile lại khi đổi board/khối nhiệt","Re-profile on board/thermal mass change"]]},
+
+{id:"lifted",cat:"Reflow",m:"NPM / Heller",t:["Chân nhấc (lifted lead / open)","Lifted lead / open"],
+sym:["Một hoặc vài chân QFP/SOIC không hàn, chân cao hơn pad.","One or more QFP/SOIC leads not soldered, sitting above the pad."],
+v:["Thường do coplanarity chân (cong trong vận chuyển/tray), hoặc thiếu kem tại chân đó; đôi khi thiếc bò lên chân (wicking) do chân nóng trước pad.","Usually lead coplanarity (bent in handling/tray), or low paste at that lead; sometimes wicking when leads heat before pads."],
+s:[
+[["Kiểm chân part chưa hàn (coplanarity) trên part dự phòng","Check lead coplanarity on spare parts"],"Visual / 3D sensor (nếu có)",["Coplanarity ≤ ~0.1 mm (theo datasheet)","Coplanarity ≤ ~0.1 mm (per datasheet)"],["Loại part cong; kiểm tray/cách cầm","Reject bent parts; check tray/handling"],10],
+[["Kiểm SPI tại chân lỗi","Check SPI at the failing lead"],"Koh Young SPI",["Volume/height đủ","Volume/height in spec"],["Xem Insufficient solder","See Insufficient solder"],5],
+[["Kiểm wicking: thiếc bò lên chân, pad khô","Check wicking: solder climbed lead, dry pad"],"Visual",["Thiếc ở pad","Solder on the pad"],["Soak dài hơn để cân nhiệt chân/pad","Longer soak to equalize lead/pad temp"],10],
+[["Kiểm placement: part phẳng khi đặt, lực đặt","Check placement: part flat, placement force"],"NPM",["Chân ép đều vào kem","Leads pressed evenly into paste"],["Sửa data","Fix data"],10]],
+c:[[["Coplanarity","Coplanarity"],["Chân cong","Bent leads"],40],[["Thiếu kem","Low paste"],["Không đủ để nối khe","Gap not filled"],30],[["Wicking","Wicking"],["Chân nóng trước pad","Lead heats before pad"],20],[["Đặt","Placement"],["Part nghiêng","Tilted part"],10]],
+ver:["0 open trên 10 board (AOI + test).","0 opens on 10 boards (AOI + test)."],
+pre:[["Cầm/tray đúng cách cho part có chân","Proper handling/trays for leaded parts"]]}
+];
+
+const PROFILE = {
+ vi:[["Ramp preheat","1–3 °C/s"],["Soak SAC305","150–200 °C, 60–120 s"],["TAL SAC305 (>217 °C)","45–90 s"],["Peak SAC305","235–250 °C (≤ giới hạn part, thường 260 °C)"],["Soak SnPb63","~150–180 °C, 60–120 s"],["TAL SnPb63 (>183 °C)","45–90 s"],["Peak SnPb63","205–225 °C"],["Làm nguội","2–4 °C/s"],["Stencil","Area ratio ≥ 0.66, aspect ratio ≥ 1.5 (IPC-7525)"],["Kem","Type 3 cho pitch ≥ 0.5 mm; type 4 cho 0.4 mm/0201; ≥5 hạt trên bề rộng aperture nhỏ nhất"],["Phòng","~25 °C, RH 30–60%"],["Ưu tiên","Luôn theo datasheet kem và spec khách hàng nếu khác"]],
+ en:[["Preheat ramp","1–3 °C/s"],["Soak SAC305","150–200 °C, 60–120 s"],["TAL SAC305 (>217 °C)","45–90 s"],["Peak SAC305","235–250 °C (≤ part limit, often 260 °C)"],["Soak SnPb63","~150–180 °C, 60–120 s"],["TAL SnPb63 (>183 °C)","45–90 s"],["Peak SnPb63","205–225 °C"],["Cooling","2–4 °C/s"],["Stencil","Area ratio ≥ 0.66, aspect ratio ≥ 1.5 (IPC-7525)"],["Paste","Type 3 for pitch ≥ 0.5 mm; type 4 for 0.4 mm/0201; ≥5 particles across the smallest aperture"],["Room","~25 °C, RH 30–60%"],["Priority","Paste datasheet and customer spec win if they differ"]]
+};
+
+</script>
+<script>
+const T={
+ vi:{tag:"Hướng dẫn sửa lỗi line SMT miễn phí, chạy offline. Một lỗi, một kết luận, một đường sửa.",print:"In",tFix:"Sửa lỗi",tLog:"Nhật ký case",tRef:"Thông số chuẩn",search:"Tìm lỗi (vd tombstone, 2720, BGA)...",all:"Tất cả",
+  verdict:"Kết luận",doNow:"Làm theo thứ tự",where:"Ở đâu",good:"Chuẩn",ifBad:"Nếu sai",min:"phút",pass:"Đạt",fail:"Sai",causes:"Nguyên nhân",verify:"Xác nhận đã sửa",prevent:"Phòng ngừa",
+  stop:"Dừng ở bước này: làm theo \"Nếu sai\", rồi chạy lại từ bước 1.",allOk:"Tất cả bước đạt mà lỗi vẫn còn: ghi case vào nhật ký và báo engineer/vendor.",
+  logThis:"Ghi case cho lỗi này",yourCases:"Case của bạn cho lỗi này",newCase:"Ghi case mới",defect:"Lỗi",line:"Line",machine:"Máy",date:"Ngày",symptom:"Hiện tượng",root:"Nguyên nhân gốc (sau khi sửa xong)",fixDone:"Đã sửa bằng cách",minutes:"Thời gian xử lý (phút)",
+  save:"Lưu case",clear:"Xóa form",saved:"Đã lưu.",need:"Cần ít nhất hiện tượng.",exCsv:"Xuất CSV (Excel)",exJson:"Sao lưu JSON",imp:"Nhập JSON:",impOk:n=>`Đã nhập ${n} case.`,impBad:"File không hợp lệ.",
+  count:(a,b)=>`${a} / ${b} case`,del:"Xóa",sure:"Bấm lần nữa để xóa",edit:"Mở để sửa",storeNote:"Case lưu trên thiết bị này (không gửi đi đâu). Xóa dữ liệu trình duyệt sẽ mất: sao lưu JSON định kỳ.",noStore:"Trình duyệt chặn lưu trữ: case chỉ còn tới khi đóng trang. Hãy xuất CSV/JSON trước khi đóng.",
+  refNote:"Giá trị tham khảo chung. Luôn ưu tiên datasheet kem, giới hạn nhiệt của linh kiện và spec khách hàng.",item:"Mục",val:"Giá trị",noHit:"Không tìm thấy."},
+ en:{tag:"Free SMT line troubleshooting, works offline. One defect, one verdict, one fix path.",print:"Print",tFix:"Fix",tLog:"Case log",tRef:"Reference values",search:"Search defects (e.g. tombstone, 2720, BGA)...",all:"All",
+  verdict:"Verdict",doNow:"Do in order",where:"Where",good:"Target",ifBad:"If bad",min:"min",pass:"Pass",fail:"Fail",causes:"Causes",verify:"Verify the fix",prevent:"Prevent",
+  stop:"Stop here: apply \"If bad\", then rerun from step 1.",allOk:"All steps pass but the defect remains: log the case and escalate to engineering/vendor.",
+  logThis:"Log a case for this defect",yourCases:"Your cases for this defect",newCase:"New case",defect:"Defect",line:"Line",machine:"Machine",date:"Date",symptom:"Symptom",root:"Root cause (after the fix)",fixDone:"Fixed by",minutes:"Time to fix (min)",
+  save:"Save case",clear:"Clear form",saved:"Saved.",need:"Symptom is required.",exCsv:"Export CSV (Excel)",exJson:"Backup JSON",imp:"Import JSON:",impOk:n=>`Imported ${n} cases.`,impBad:"Invalid file.",
+  count:(a,b)=>`${a} / ${b} cases`,del:"Delete",sure:"Tap again to delete",edit:"Open to edit",storeNote:"Cases are stored on this device only (nothing is sent anywhere). Clearing browser data removes them: back up to JSON regularly.",noStore:"The browser blocks storage: cases last only until the page closes. Export CSV/JSON before closing.",
+  refNote:"General reference values. Paste datasheet, component thermal limits and customer spec always win.",item:"Item",val:"Value",noHit:"No match."}
+};
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let L="en",cat="all",cur=D[0].id,state={},cases=[],editId=null,store=true;
+const KEY="smt-defect-lab-cases-v1";
+try{L=localStorage.getItem("smt-lab-lang")||((navigator.language||"").startsWith("vi")?"vi":"en");cases=JSON.parse(localStorage.getItem(KEY)||"[]");}catch(e){store=false;}
+const t=k=>T[L][k];
+const x=v=>Array.isArray(v)?(L==="vi"?v[0]:v[1]):v;
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(cases));}catch(e){store=false;}};
+
+let ui;ui=function(){
+ document.documentElement.lang=L;
+ document.querySelectorAll("[data-t]").forEach(el=>{const v=t(el.dataset.t);if(typeof v==="string")el.textContent=v;});
+ document.querySelectorAll("button[data-l]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===L));
+ $("#q").placeholder=t("search");$("#lq").placeholder=t("search");
+ const cats=["all",...new Set(D.map(d=>d.cat))];
+ $("#cats").innerHTML=cats.map(c=>`<button data-c="${c}" aria-pressed="${c===cat}">${c==="all"?t("all"):c}</button>`).join("");
+ $("#cDef").innerHTML=D.map(d=>`<option value="${d.id}">${esc(x(d.t))}</option>`).join("")+`<option value="other">${L==="vi"?"Lỗi khác":"Other"}</option>`;
+ $("#refT").innerHTML=`<tr><th>${t("item")}</th><th>${t("val")}</th></tr>`+PROFILE[L].map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("");
+ list();detail();drawCases();
+}
+function list(){
+ const q=$("#q").value.trim().toLowerCase();
+ const hits=D.filter(d=>(cat==="all"||d.cat===cat)&&(!q||JSON.stringify(d).toLowerCase().includes(q)));
+ $("#list").innerHTML=hits.length?hits.map(d=>{const n=cases.filter(c=>c.def===d.id).length;
+  return `<button data-id="${d.id}" aria-pressed="${d.id===cur}"><span>${esc(x(d.t))}</span><small>${esc(d.m)}${n?" · "+n:""}</small></button>`}).join(""):`<p class="hint">${t("noHit")}</p>`;
+}
+function detail(){
+ const d=D.find(v=>v.id===cur);if(!d)return;
+ const st=state[d.id]||(state[d.id]={});
+ const firstBad=d.s.findIndex((_,i)=>st[i]==="bad");
+ const allOk=d.s.every((_,i)=>st[i]==="ok");
+ const steps=d.s.map((s,i)=>`<li class="${st[i]||""}"><div><b>${esc(x(s[0]))}</b> <span class="meta">${s[4]} ${t("min")}</span>
+  <div class="kv"><span>${t("where")}:</span> ${esc(x(s[1]))}</div>
+  <div class="kv"><span>${t("good")}:</span> ${esc(x(s[2]))}</div>
+  <div class="kv ifbad"><span>${t("ifBad")}:</span> ${esc(x(s[3]))}</div>
+  ${i===firstBad?`<div class="kv ifbad">${t("stop")}</div>`:""}</div>
+  <div class="pf"><button data-s="${i}" data-v="ok" aria-pressed="${st[i]==="ok"}">${t("pass")}</button><button data-s="${i}" data-v="bad" aria-pressed="${st[i]==="bad"}">${t("fail")}</button></div></li>`).join("");
+ const causes=d.c.map(c=>`<div class="cause"><b>${esc(x(c[0]))}</b> <span class="meta">${c[2]}%</span><div class="bar"><i style="width:${c[2]}%"></i></div><div class="meta">${esc(x(c[1]))}</div></div>`).join("");
+ const mine=cases.filter(c=>c.def===d.id);
+ $("#det").innerHTML=`<h2>${esc(x(d.t))}</h2><p class="meta">${esc(d.m)} · ${esc(d.cat)}</p><p class="sym">${esc(x(d.sym))}</p>
+  <div class="verdict">${esc(x(d.v))}</div>
+  <h3>${t("doNow")}</h3><ol class="steps">${steps}</ol>
+  ${allOk?`<p class="verdict">${t("allOk")}</p>`:""}
+  <details open><summary>${t("causes")}</summary>${causes}</details>
+  <details><summary>${t("verify")}</summary><p>${esc(x(d.ver))}</p></details>
+  <details><summary>${t("prevent")}</summary><ul>${d.pre.map(p=>`<li>${esc(x(p))}</li>`).join("")}</ul></details>
+  ${mine.length?`<details open><summary>${t("yourCases")} (${mine.length})</summary>${mine.map(c=>`<div class="case"><b>${esc(c.date)} ${esc(c.line)}</b> · ${esc(c.root||"—")}<div class="meta">${esc(c.fix)}</div></div>`).join("")}</details>`:""}
+  <div class="acts"><button class="go" id="logThis">${t("logThis")}</button></div>`;
+}
+$("#list").onclick=e=>{const b=e.target.closest("button[data-id]");if(!b)return;cur=b.dataset.id;list();detail();$("#det").scrollIntoView({block:"start",behavior:"smooth"});};
+$("#cats").onclick=e=>{const b=e.target.closest("button[data-c]");if(!b)return;cat=b.dataset.c;ui();};
+$("#q").oninput=list;
+$("#det").onclick=e=>{
+ const b=e.target.closest("button[data-s]");
+ if(b){const st=state[cur];const i=+b.dataset.s;st[i]=st[i]===b.dataset.v?undefined:b.dataset.v;detail();return;}
+ if(e.target.id==="logThis"){const d=D.find(v=>v.id===cur);tab("log");clearForm();$("#cDef").value=d.id;$("#cMc").value=d.m;
+  const st=state[cur]||{};const bad=d.s.map((s,i)=>st[i]==="bad"?`${i+1}. ${x(s[0])}`:null).filter(Boolean);
+  if(bad.length)$("#cFix").value=(L==="vi"?"Bước sai: ":"Failed steps: ")+bad.join("; ");$("#cSym").focus();}
+};
+document.querySelectorAll("button[data-l]").forEach(b=>b.onclick=()=>{L=b.dataset.l;try{localStorage.setItem("smt-lab-lang",L);}catch(e){}ui();});
+function tab(id){document.querySelectorAll("button[data-tab]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tab===id));["fix","log","ref"].forEach(s=>$("#"+s).classList.toggle("hide",s!==id));}
+document.querySelectorAll("button[data-tab]").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+$("#pr").onclick=()=>window.print();
+
+const F=["Def","Line","Mc","Date","Sym","Root","Fix","Min"];
+function clearForm(){editId=null;F.forEach(f=>$("#c"+f).value="");$("#cDate").value=new Date().toISOString().slice(0,10);$("#cDef").selectedIndex=0;$("#cSt").textContent="";}
+$("#cClear").onclick=clearForm;
+$("#cSave").onclick=()=>{
+ if(!$("#cSym").value.trim()){$("#cSt").textContent=t("need");return;}
+ const c={id:editId||("c"+Date.now()),def:$("#cDef").value,line:$("#cLine").value.trim(),mc:$("#cMc").value.trim(),date:$("#cDate").value,sym:$("#cSym").value.trim(),root:$("#cRoot").value.trim(),fix:$("#cFix").value.trim(),min:$("#cMin").value};
+ const i=cases.findIndex(v=>v.id===c.id);i>=0?cases[i]=c:cases.unshift(c);persist();clearForm();$("#cSt").textContent=t("saved");drawCases();list();
+};
+const defName=id=>{const d=D.find(v=>v.id===id);return d?x(d.t):(L==="vi"?"Lỗi khác":"Other");};
+function drawCases(){
+ const q=$("#lq").value.trim().toLowerCase();
+ const hits=cases.filter(c=>!q||(JSON.stringify(c)+defName(c.def)).toLowerCase().includes(q));
+ $("#lCount").textContent=(store?"":t("noStore")+" ")+t("count")(hits.length,cases.length);
+ $("#cases").innerHTML=hits.map(c=>`<div class="case" data-id="${esc(c.id)}"><b>${esc(defName(c.def))}</b> <span class="meta">${esc(c.date)} · ${esc(c.line)} · ${esc(c.mc)}${c.min?" · "+esc(c.min)+" "+t("min"):""}</span>
+  <div>${esc(c.sym)}</div><div><span class="meta">${t("root")}:</span> ${esc(c.root||"—")}</div><div><span class="meta">${t("fixDone")}:</span> ${esc(c.fix||"—")}</div>
+  <div class="acts"><button data-e>${t("edit")}</button><button data-d>${t("del")}</button></div></div>`).join("");
+}
+$("#lq").oninput=drawCases;
+$("#cases").onclick=e=>{
+ const box=e.target.closest(".case");if(!box)return;const c=cases.find(v=>v.id===box.dataset.id);
+ if(e.target.matches("[data-e]")){editId=c.id;$("#cDef").value=c.def;$("#cLine").value=c.line;$("#cMc").value=c.mc;$("#cDate").value=c.date;$("#cSym").value=c.sym;$("#cRoot").value=c.root;$("#cFix").value=c.fix;$("#cMin").value=c.min||"";window.scrollTo({top:0,behavior:"smooth"});}
+ if(e.target.matches("[data-d]")){if(e.target.dataset.sure){cases=cases.filter(v=>v.id!==c.id);persist();drawCases();list();}else{e.target.dataset.sure=1;e.target.textContent=t("sure");}}
+};
+function dl(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+const stamp=()=>new Date().toISOString().slice(0,10);
+$("#exCsv").onclick=()=>{const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+ const rows=[["date","line","machine","defect","symptom","root_cause","fix","minutes"],...cases.map(c=>[c.date,c.line,c.mc,defName(c.def),c.sym,c.root,c.fix,c.min])];
+ dl(`smt_cases_${stamp()}.csv`,"﻿"+rows.map(r=>r.map(q).join(",")).join("\r\n"),"text/csv");};
+$("#exJson").onclick=()=>dl(`smt_cases_${stamp()}.json`,JSON.stringify(cases,null,1),"application/json");
+$("#imJson").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr))throw 0;let n=0;
+  arr.forEach(c=>{if(c&&c.id&&c.sym&&!cases.some(v=>v.id===c.id)){cases.push(c);n++;}});
+  cases.sort((a,b)=>String(b.date).localeCompare(String(a.date)));persist();drawCases();list();$("#lCount").textContent=t("impOk")(n);}
+ catch(err){$("#lCount").textContent=t("impBad");}e.target.value="";};
+const DISC={en:"General reference only. Always follow your machine OEM manual, paste datasheet, component limits and customer spec. Not affiliated with or endorsed by Panasonic, Koh Young or any equipment maker; names are trademarks of their owners.",vi:"Chỉ là tham khảo chung. Luôn theo manual của hãng máy, datasheet kem, giới hạn linh kiện và spec khách hàng. Không liên kết hay được bảo trợ bởi Panasonic, Koh Young hoặc hãng thiết bị nào; tên thương hiệu thuộc chủ sở hữu."};
+const _ui=ui;ui=function(){_ui();$("#disc").textContent=DISC[L];};
+if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});}
+clearForm();ui();
+</script>
+</body>
+</html>
