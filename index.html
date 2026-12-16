@@ -74,6 +74,7 @@ footer{max-width:1400px;margin:0 auto;padding:0 18px 30px;color:var(--soft);font
  <div class="tools">
   <button data-l="en" aria-pressed="true">English</button><button data-l="vi" aria-pressed="false">Việt</button>
   <button id="pr" data-t="print"></button>
+  <button id="acct" hidden></button>
  </div>
 </header>
 <nav class="tabs">
@@ -122,6 +123,11 @@ footer{max-width:1400px;margin:0 auto;padding:0 18px 30px;color:var(--soft);font
  <div class="card"><h2 data-t="tRef"></h2><table id="refT"></table><p class="hint" data-t="refNote"></p></div>
 </section>
 </main>
+<div id="acctBox" class="card" hidden style="max-width:420px;margin:0 auto 16px">
+ <form id="acctForm"><label for="acctEmail" id="acctLbl"></label><input id="acctEmail" type="email" autocomplete="email" required>
+ <div class="acts"><button class="go" id="acctGo" type="submit"></button><button type="button" id="acctX"></button></div></form>
+ <p class="hint" id="acctMsg" aria-live="polite"></p>
+</div>
 <footer id="disc"></footer>
 <script>
 // Each text: [vi, en] or a shared string. Step: [do, where, target, ifBad, minutes]. Cause: [cause, why, %].
@@ -417,7 +423,7 @@ const KEY="smt-defect-lab-cases-v1";
 try{L=localStorage.getItem("smt-lab-lang")||((navigator.language||"").startsWith("vi")?"vi":"en");cases=JSON.parse(localStorage.getItem(KEY)||"[]");}catch(e){store=false;}
 const t=k=>T[L][k];
 const x=v=>Array.isArray(v)?(L==="vi"?v[0]:v[1]):v;
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(cases));}catch(e){store=false;}};
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(cases));}catch(e){store=false;}if(window.SYNC)SYNC.queue();};
 
 let ui;ui=function(){
  document.documentElement.lang=L;
@@ -479,7 +485,7 @@ function clearForm(){editId=null;F.forEach(f=>$("#c"+f).value="");$("#cDate").va
 $("#cClear").onclick=clearForm;
 $("#cSave").onclick=()=>{
  if(!$("#cSym").value.trim()){$("#cSt").textContent=t("need");return;}
- const c={id:editId||("c"+Date.now()),def:$("#cDef").value,line:$("#cLine").value.trim(),mc:$("#cMc").value.trim(),date:$("#cDate").value,sym:$("#cSym").value.trim(),root:$("#cRoot").value.trim(),fix:$("#cFix").value.trim(),min:$("#cMin").value};
+ const c={u:Date.now(),id:editId||("c"+Date.now()),def:$("#cDef").value,line:$("#cLine").value.trim(),mc:$("#cMc").value.trim(),date:$("#cDate").value,sym:$("#cSym").value.trim(),root:$("#cRoot").value.trim(),fix:$("#cFix").value.trim(),min:$("#cMin").value};
  const i=cases.findIndex(v=>v.id===c.id);i>=0?cases[i]=c:cases.unshift(c);persist();clearForm();$("#cSt").textContent=t("saved");drawCases();list();
 };
 const defName=id=>{const d=D.find(v=>v.id===id);return d?x(d.t):(L==="vi"?"Lỗi khác":"Other");};
@@ -495,7 +501,7 @@ $("#lq").oninput=drawCases;
 $("#cases").onclick=e=>{
  const box=e.target.closest(".case");if(!box)return;const c=cases.find(v=>v.id===box.dataset.id);
  if(e.target.matches("[data-e]")){editId=c.id;$("#cDef").value=c.def;$("#cLine").value=c.line;$("#cMc").value=c.mc;$("#cDate").value=c.date;$("#cSym").value=c.sym;$("#cRoot").value=c.root;$("#cFix").value=c.fix;$("#cMin").value=c.min||"";window.scrollTo({top:0,behavior:"smooth"});}
- if(e.target.matches("[data-d]")){if(e.target.dataset.sure){cases=cases.filter(v=>v.id!==c.id);persist();drawCases();list();}else{e.target.dataset.sure=1;e.target.textContent=t("sure");}}
+ if(e.target.matches("[data-d]")){if(e.target.dataset.sure){if(window.SYNC)SYNC.tomb(c.id);cases=cases.filter(v=>v.id!==c.id);persist();drawCases();list();}else{e.target.dataset.sure=1;e.target.textContent=t("sure");}}
 };
 function dl(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
 const stamp=()=>new Date().toISOString().slice(0,10);
@@ -505,13 +511,64 @@ $("#exCsv").onclick=()=>{const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
 $("#exJson").onclick=()=>dl(`smt_cases_${stamp()}.json`,JSON.stringify(cases,null,1),"application/json");
 $("#imJson").onchange=async e=>{const f=e.target.files[0];if(!f)return;
  try{const arr=JSON.parse(await f.text());if(!Array.isArray(arr))throw 0;let n=0;
-  arr.forEach(c=>{if(c&&c.id&&c.sym&&!cases.some(v=>v.id===c.id)){cases.push(c);n++;}});
+  arr.forEach(c=>{if(c&&c.id&&c.sym&&!cases.some(v=>v.id===c.id)){c.u=c.u||Date.now();cases.push(c);n++;}});
   cases.sort((a,b)=>String(b.date).localeCompare(String(a.date)));persist();drawCases();list();$("#lCount").textContent=t("impOk")(n);}
  catch(err){$("#lCount").textContent=t("impBad");}e.target.value="";};
 const DISC={en:"General reference only. Always follow your machine OEM manual, paste datasheet, component limits and customer spec. Not affiliated with or endorsed by Panasonic, Koh Young or any equipment maker; names are trademarks of their owners.",vi:"Chỉ là tham khảo chung. Luôn theo manual của hãng máy, datasheet kem, giới hạn linh kiện và spec khách hàng. Không liên kết hay được bảo trợ bởi Panasonic, Koh Young hoặc hãng thiết bị nào; tên thương hiệu thuộc chủ sở hữu."};
 const _ui=ui;ui=function(){_ui();$("#disc").textContent=DISC[L];};
 if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{});}
 clearForm();ui();
+</script>
+<script src="config.js"></script>
+<script>
+/* Online sync (Supabase). Off when config.js has no keys: the app stays fully offline. */
+{
+const CFG=window.SMT_CFG||{};
+const TX={en:{in:"Sign in to sync",out:"Sign out",lbl:"Email: we send a sign-in link",go:"Send link",x:"Close",sent:"Check your email and open the link on this device.",bad:"Could not send. Try again.",on:e=>"Synced: "+e,sync:"Syncing...",err:"Sync failed, kept on this device."},
+ vi:{in:"Đăng nhập để đồng bộ",out:"Đăng xuất",lbl:"Email: app gửi link đăng nhập",go:"Gửi link",x:"Đóng",sent:"Mở email và bấm link trên chính thiết bị này.",bad:"Gửi không được, thử lại.",on:e=>"Đã đồng bộ: "+e,sync:"Đang đồng bộ...",err:"Đồng bộ lỗi, case vẫn lưu trên máy."}};
+const tx=k=>TX[L][k];
+const TKEY="smt-lab-tombs";
+let tombs=[];try{tombs=JSON.parse(localStorage.getItem(TKEY)||"[]");}catch(e){}
+const saveT=()=>{try{localStorage.setItem(TKEY,JSON.stringify(tombs));}catch(e){}};
+let sb=null,user=null,timer=null,busy=false,again=false;
+const btn=$("#acct"),box=$("#acctBox"),msg=$("#acctMsg");
+function paint(){btn.textContent=user?tx("out"):tx("in");$("#acctLbl").textContent=tx("lbl");$("#acctGo").textContent=tx("go");$("#acctX").textContent=tx("x");
+ if(user&&!busy)msg.textContent="";$("#lCount").title=user?tx("on")(user.email||""):"";}
+async function run(){
+ if(!sb||!user)return; if(busy){again=true;return;} busy=true;
+ try{
+  const {data,error}=await sb.from("cases").select("id,data,deleted,u");if(error)throw error;
+  const rem=new Map(data.map(r=>[r.id,r]));let changed=false;
+  for(const r of data){const i=cases.findIndex(c=>c.id===r.id);
+   if(r.deleted){if(i>=0){cases.splice(i,1);changed=true;}continue;}
+   if(tombs.includes(r.id))continue;
+   if(i<0){cases.push(r.data);changed=true;}else if((r.u||0)>(cases[i].u||0)){cases[i]=r.data;changed=true;}}
+  const up=cases.filter(c=>{const r=rem.get(c.id);return !r||(!r.deleted&&(c.u||0)>(r.u||0));}).map(c=>({id:c.id,data:c,u:c.u||Date.now(),deleted:false}));
+  tombs.forEach(id=>up.push({id,data:{},u:Date.now(),deleted:true}));
+  if(up.length){const {error:e2}=await sb.from("cases").upsert(up,{onConflict:"user_id,id"});if(e2)throw e2;tombs=[];saveT();}
+  if(changed){cases.sort((a,b)=>String(b.date).localeCompare(String(a.date)));try{localStorage.setItem(KEY,JSON.stringify(cases));}catch(e){}drawCases();list();}
+ }catch(e){$("#lCount").textContent=tx("err");}
+ busy=false;if(again){again=false;run();}
+}
+window.SYNC={queue(){if(!user)return;clearTimeout(timer);timer=setTimeout(run,800);},tomb(id){if(user){tombs.push(id);saveT();}}};
+if(CFG.url&&CFG.anon){
+ const s=document.createElement("script");
+ s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js";
+ s.onload=async()=>{try{
+  sb=window.supabase.createClient(CFG.url,CFG.anon);btn.hidden=false;
+  sb.auth.onAuthStateChange((ev,ses)=>{user=ses?ses.user:null;paint();if(user){box.hidden=true;run();}});
+  const {data}=await sb.auth.getSession();user=data.session?data.session.user:null;paint();if(user)run();
+ }catch(e){}};
+ document.head.appendChild(s);
+}
+btn.onclick=async()=>{if(user){await sb.auth.signOut();user=null;paint();}else{box.hidden=false;msg.textContent="";$("#acctEmail").focus();}};
+$("#acctX").onclick=()=>{box.hidden=true;};
+$("#acctForm").onsubmit=async e=>{e.preventDefault();msg.textContent="...";
+ const {error}=await sb.auth.signInWithOtp({email:$("#acctEmail").value.trim(),options:{emailRedirectTo:location.origin+location.pathname}});
+ msg.textContent=error?tx("bad"):tx("sent");};
+document.querySelectorAll("button[data-l]").forEach(b=>b.addEventListener("click",paint));
+addEventListener("online",()=>SYNC.queue());
+}
 </script>
 </body>
 </html>
